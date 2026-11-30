@@ -2,7 +2,7 @@
 
 ## APK
 
-El APK de desarrollo está en `entregables/Tamalitos-Malitos-debug.apk`. Android mínimo: 8.1. Copiar el archivo al teléfono, abrirlo y permitir temporalmente instalar desde la aplicación que lo abrió (Archivos, por ejemplo). No hace falta acceso a contactos, ubicación, cámara ni almacenamiento general: los archivos de respaldo se eligen con el selector de Android.
+Compila `assembleDebug` para generar `app/build/outputs/apk/debug/app-debug.apk`. Android mínimo: 8.1. Copia el APK al teléfono, ábrelo y permite temporalmente instalar desde la aplicación que lo abrió (Archivos, por ejemplo). No hace falta acceso a contactos, ubicación, cámara ni almacenamiento general: los archivos de respaldo se eligen con el selector de Android.
 
 Esta versión no está publicada en Play Store. Está firmada con el certificado de desarrollo de esta máquina. Para distribuir públicamente se requiere preparar la firma de producción; no reutilizar el certificado debug como firma definitiva.
 
@@ -34,13 +34,9 @@ Paquete Android:
 
     com.tamalitos.malitos
 
-SHA-1 real del certificado debug, obtenido con `apksigner verify --print-certs`:
+Obtén la huella SHA-1 de tu compilación con `.\gradlew.bat signingReport` en Windows o `./gradlew signingReport` en Linux/macOS. Si recibiste un APK ya firmado, verifica ese archivo con `apksigner verify --print-certs <ruta-al-apk>`; la huella debug de otra computadora puede ser distinta.
 
-    28:33:F6:7C:F1:13:1C:B3:DE:79:A9:73:01:F9:E1:58:97:67:7B:15
-
-Registrar ese paquete y esa huella como cliente OAuth de tipo Android en tu proyecto de Google Cloud. Habilitar Google Drive API, preparar el consentimiento y agregar tu cuenta como usuario de prueba. Seguir `docs/GOOGLE_DRIVE.md`.
-
-Si otra computadora firma el APK con otro certificado debug, la huella cambia y debes registrar también ese nuevo cliente. No se solicita ni incrusta contraseña de Google, token de acceso o client secret.
+Registra el paquete y la huella del APK instalado como cliente OAuth Android y sigue la [guía de Google Drive](GOOGLE_DRIVE.md). No se solicita ni incrusta contraseña de Google, token de acceso ni client secret.
 
 ## Antes de usar con información real
 

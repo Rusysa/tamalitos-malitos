@@ -32,9 +32,19 @@ internal object AppearancePreferences {
     fun write(context: Context, mode: AppearanceMode) {
         context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putString("mode", mode.name).apply()
     }
+    fun readDensity(context: Context): DensityMode {
+        val name = context.getSharedPreferences("appearance", Context.MODE_PRIVATE).getString("density", null)
+        return DensityMode.entries.firstOrNull { it.name == name } ?: DensityMode.AUTO
+    }
+    fun writeDensity(context: Context, mode: DensityMode) {
+        context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putString("density", mode.name).apply()
+    }
 }
 
-@Composable internal fun AppearanceDialog(mode: AppearanceMode, choose: (AppearanceMode) -> Unit, dismiss: () -> Unit) {
+@Composable internal fun AppearanceDialog(
+    mode: AppearanceMode, choose: (AppearanceMode) -> Unit,
+    density: DensityMode, chooseDensity: (DensityMode) -> Unit, dismiss: () -> Unit
+) {
     AlertDialog(onDismissRequest = dismiss, title = { Text("Apariencia") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Elige cómo quieres ver tu negocio. Tu preferencia se guarda en este dispositivo.")
@@ -48,6 +58,14 @@ internal object AppearancePreferences {
                         Column(Modifier.weight(1f)) { Text(option.label, style = MaterialTheme.typography.titleSmall); Text(option.detail, style = MaterialTheme.typography.bodySmall) }
                         RadioButton(selected = option == mode, onClick = null)
                     }
+                }
+            }
+            HorizontalDivider()
+            Text("Espacio en pantalla", style = MaterialTheme.typography.titleSmall)
+            Text("Compacta reduce espacios. Muy compacta también hace más pequeños el texto y los controles del contenido. Automática se ajusta al tamaño de la ventana.", style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DensityMode.entries.forEach { option ->
+                    FilterChip(selected = option == density, onClick = { chooseDensity(option) }, label = { Text(option.label) })
                 }
             }
         }

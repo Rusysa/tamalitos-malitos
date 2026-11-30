@@ -14,6 +14,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -54,15 +55,53 @@ internal class ComposeReviewDriveConfirmationTest : ComposeUiHarness() {
         assertEquals("Drive fixture", activity.store.customers().single().name)
         val files = File(activity.filesDir, "drive-pre-restore").listFiles()!!.filter { it.extension == "json" }
         assertEquals(1, files.size); assertEquals(businessPayload(original), businessPayload(files.single().readText()))
-        assertTrue(DriveController.status(activity).contains("Datos restaurados desde Drive"))
+        assertTrue(DriveState.status(activity).notice.contains("Datos restaurados desde Drive"))
         assertNull(activity.confirmation)
         assertEquals("Inicio", activity.screen)
+    }
+    @Test fun selectingOlderCopyPassesItsExactEntryAndDoesNotChangeLocalData() {
+        launch()
+        activity.store.saveCustomer(Customer(name = "Local fixture"))
+        val original = activity.store.exportBackup()
+        val recent = DriveBackupEntry("recent", Instant.parse("2026-10-08T00:00:00Z"), "a".repeat(64))
+        val earlier = DriveBackupEntry("earlier", Instant.parse("2026-10-01T00:00:00Z"), "b".repeat(64))
+        var selected: DriveBackupEntry? = null
+        compose.runOnIdle {
+            activity.driveHistory = DriveHistory(listOf(recent, earlier), { selected = it }, { fail("No se canceló la selección") })
+        }
+        synchronizeCompose()
+        compose.onNodeWithText(driveDate(earlier.createdAt)).performClick()
+        synchronizeCompose()
+        assertEquals(earlier, selected)
+        assertNull(activity.driveHistory)
+        noReplacement(original)
+    }
+
+    @Test fun deletingOnlyDriveCopyWarnsAndCancelClearsTypedConfirmation() {
+        launch()
+        val backup = DriveBackupEntry("only", Instant.parse("2026-10-08T00:00:00Z"), "a".repeat(64))
+        val deleted = mutableListOf<DriveBackupEntry>()
+        compose.runOnIdle {
+            activity.driveHistory = DriveHistory(listOf(backup), { fail("No debe restaurar") }, {}, delete = { deleted.add(it) })
+        }
+        synchronizeCompose()
+        compose.onNodeWithTag("drive-delete-only").activate()
+        compose.onNodeWithText("Es la única copia", substring = true).assertExists()
+        field("backup-delete-word", "ELIMINAR")
+        compose.onNodeWithText("Cancelar").activate()
+        assertTrue(deleted.isEmpty())
+        compose.onNodeWithTag("drive-delete-only").activate()
+        compose.onNodeWithTag("backup-delete-confirm").assertIsNotEnabled()
+        field("backup-delete-word", "ELIMINAR")
+        compose.onNodeWithTag("backup-delete-confirm").assertIsEnabled().activate()
+        assertEquals(listOf(backup), deleted)
+        assertNull(activity.driveHistory)
     }
     @Test fun launcherComposeCancelDoesNotReplaceOrPublishSafetyCopy() {
         val original = downloadedConfirmation()
         compose.onNodeWithText("Volver").performClick(); synchronizeCompose(); drainDrive()
         noReplacement(original)
-        assertTrue(DriveController.status(activity).contains("Restauración cancelada"))
+        assertTrue(DriveState.status(activity).notice.contains("Restauración cancelada"))
         assertNull(activity.confirmation)
     }
     @Test fun launcherComposeDismissCancelsDownloadedRestore() {
@@ -74,7 +113,7 @@ internal class ComposeReviewDriveConfirmationTest : ComposeUiHarness() {
         }
         synchronizeCompose(); drainDrive(); noReplacement(original)
         assertNull(activity.confirmation)
-        assertTrue(DriveController.status(activity).contains("Restauración cancelada"))
+        assertTrue(DriveState.status(activity).notice.contains("Restauración cancelada"))
     }
     @Test fun launcherComposeStaleGenerationCannotReplaceLocallyRestoredData() {
         val original = downloadedConfirmation()
@@ -83,7 +122,7 @@ internal class ComposeReviewDriveConfirmationTest : ComposeUiHarness() {
         compose.onNodeWithTag("confirm-action").performClick(); synchronizeCompose(); drainDrive()
         noReplacement(local)
         assertNotNull(activity.problem)
-        assertTrue(DriveController.status(activity).contains("Restauración cancelada"))
+        assertTrue(DriveState.status(activity).notice.contains("Restauración cancelada"))
     }
     @Test fun rotationExplicitlyCancelsDownloadedConfirmationAndRejectsOldCallback() {
         val original = downloadedConfirmation()
@@ -94,7 +133,7 @@ internal class ComposeReviewDriveConfirmationTest : ComposeUiHarness() {
             }).visible()
         }
         settled()
-        assertTrue("Rotation must explicitly cancel, not silently lose the downloaded confirmation", DriveController.status(activity).contains("Restauración cancelada"))
+        assertTrue("Rotation must explicitly cancel, not silently lose the downloaded confirmation", DriveState.status(activity).notice.contains("Restauración cancelada"))
         assertNull(old.confirmation)
         compose.onNodeWithTag("confirm-action").assertDoesNotExist()
         compose.runOnIdle { old.acceptConfirmation(captured) }; drainDrive()

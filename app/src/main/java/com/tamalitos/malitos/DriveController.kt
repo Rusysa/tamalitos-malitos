@@ -9,22 +9,28 @@ import android.os.Looper
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-class DriveController(
+internal class DriveController(
     private val activity: Activity,
-    private val onStatus: (String) -> Unit,
+    private val onChanged: () -> Unit,
     private val onRestored: () -> Unit,
-    private val composeConfirmation: ((String, String, () -> Unit, () -> Unit) -> Unit)? = null
+    private val composeConfirmation: ((String, String, () -> Unit, () -> Unit) -> Unit)? = null,
+    private val showHistory: (DriveHistory) -> Unit = { it.cancel() }
 ) {
     private val context = activity.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val client = Identity.getAuthorizationClient(context)
     private var busy = false
-    private enum class Action { BACKUP, RESTORE }
+    private enum class Action { BACKUP, HISTORY, RESTORE }
+    val canStart get() = !busy && !DriveState.preferences(context).contains("pending_action")
 
     fun connectAndBackup() = authorize(Action.BACKUP)
-    fun restoreLatest() = authorize(Action.RESTORE)
+    fun browseBackups() = authorize(Action.HISTORY)
 
     fun disconnect() {
         DriveState.disconnect(context)
@@ -36,13 +42,13 @@ class DriveController(
     }
 
     private fun authorize(action: Action) {
-        if (busy || DriveState.preferences(context).contains("pending_action")) {
-            show("Ya hay una operación de Drive en curso. Completa o cancela la autorización.")
+        if (!canStart) {
+            report("Ya hay una operación de Drive en curso. Completa o cancela la autorización.")
             return
         }
         busy = true
         val (epoch, requestCode) = try { DriveState.beginAuthorization(context, action.name) } catch (e: Exception) {
-            busy = false; show(e.message ?: "No se pudo iniciar la autorización."); return
+            busy = false; report(e.message ?: "No se pudo iniciar la autorización."); return
         }
         DriveState.notice(context, epoch, "Solicitando autorización a Google; aún no se ha completado esta operación.")
         publish()
@@ -84,7 +90,7 @@ class DriveController(
         if (requestCode !in REQUEST_AUTHORIZATION..65534) return false
         val prefs = DriveState.preferences(context)
         if (!prefs.contains("pending_action") || requestCode != prefs.getInt("pending_request", REQUEST_AUTHORIZATION)) {
-            show("Resultado de una autorización anterior ignorado. La operación actual no cambió.")
+            // Leave the current operation and its status untouched.
             return true
         }
         val actionName = prefs.getString("pending_action", null)
@@ -92,7 +98,7 @@ class DriveController(
         clearPending()
         if (epoch != DriveState.epoch(context) || actionName == null) {
             busy = false
-            show("La operación de autorización ya no está activa. Vuelve a pulsar la acción deseada.")
+            report("La operación de autorización ya no está activa. Vuelve a pulsar la acción deseada.")
             return true
         }
         if (resultCode != Activity.RESULT_OK || data == null) {
@@ -127,17 +133,11 @@ class DriveController(
             return
         }
         busy = true
-        DriveState.notice(context, epoch, if (action == Action.BACKUP) "Subiendo respaldo; pendiente de verificación." else "Buscando y verificando el respaldo de Drive; todavía no se cambiaron datos locales.")
+        DriveState.notice(context, epoch, if (action == Action.BACKUP) "Subiendo respaldo; pendiente de verificación." else "Buscando copias verificadas en Google Drive.")
         publish()
-        DriveRuntime.io.execute {
-            if (!DriveRuntime.operations.tryLock(30, TimeUnit.SECONDS)) {
-                main.post { fail(epoch, "Otra operación de Drive sigue en curso. Intenta nuevamente.") }
-                return@execute
-            }
-            try {
-                DriveRuntime.checkCurrent(context, epoch)
-                val api = DriveRuntime.api(context, epoch)
-                if (action == Action.BACKUP) {
+        runNetwork(epoch, token) { api ->
+            when (action) {
+                Action.BACKUP -> {
                     // SQLite is closed before any HTTPS call; business operations never depend on the network.
                     val now = System.currentTimeMillis()
                     val bytes = BusinessStore(context).use { DriveSnapshot.encode(it.exportBackup(), now) }
@@ -147,18 +147,97 @@ class DriveController(
                             DriveState.notice(context, epoch, "Respaldo verificado; no se pudo programar WorkManager. Reabre la aplicación y revisa respaldo automático.")
                         }
                     }
-                    main.post { busy = false; publish() }
-                } else {
-                    val restore = api.restoreLatest(token)
-                    main.post { confirmRestore(epoch, restore) }
+                    main.post { if (DriveState.epoch(context) == epoch) { busy = false; publish() } }
                 }
+                // RESTORE covers results already pending when upgrading from an older build.
+                Action.HISTORY, Action.RESTORE -> {
+                    val copies = api.listBackups(token)
+                    main.post { offerBackups(epoch, token, copies) }
+                }
+            }
+        }
+    }
+
+    private fun offerBackups(epoch: Long, token: String, copies: List<DriveBackupEntry>, notice: String? = null) {
+        if (DriveState.epoch(context) != epoch) return
+        if (!alive()) {
+            fail(epoch, "La pantalla se cerró antes de mostrar las copias. Vuelve a abrir la lista.")
+            return
+        }
+        if (copies.isEmpty()) {
+            fail(epoch, "No hay respaldos verificados en la cuenta autorizada. Comprueba la cuenta o crea un respaldo.")
+            return
+        }
+        val generation = BusinessStore(context).use { it.generation }
+        var decided = false
+        DriveState.notice(context, epoch, notice ?: "Elige una copia de Drive; tus datos locales no cambian al consultar la lista.")
+        publish()
+        fun claim(copy: DriveBackupEntry): Boolean {
+            if (decided || !alive() || DriveState.epoch(context) != epoch || copy !in copies) return false
+            decided = true
+            return true
+        }
+        showHistory(DriveHistory(copies, select = { copy ->
+            if (claim(copy)) {
+                DriveState.notice(context, epoch, "Descargando y verificando la copia elegida de Drive.")
+                publish()
+                runNetwork(epoch, token) { api ->
+                    val restore = api.downloadBackup(token, copy)
+                    main.post {
+                        if (DriveState.epoch(context) == epoch) {
+                            when {
+                                !alive() -> fail(epoch, "La pantalla se cerró antes de confirmar. Vuelve a elegir un respaldo.")
+                                BusinessStore(context).use { it.generation } != generation ->
+                                    fail(epoch, "Los datos locales se reemplazaron mientras consultabas Drive. Vuelve a elegir un respaldo.")
+                                else -> confirmRestore(epoch, restore)
+                            }
+                        }
+                    }
+                }
+            }
+        }, cancel = {
+            if (!decided) {
+                decided = true
+                fail(epoch, notice ?: "Selección de Drive cancelada; los datos locales no cambiaron.")
+            }
+        }, delete = { copy ->
+            if (claim(copy)) {
+                DriveState.notice(context, epoch, "Eliminando la copia elegida de Google Drive…")
+                publish()
+                runNetwork(epoch, token) { api ->
+                    api.deleteBackup(token, copy)
+                    main.post {
+                        if (DriveState.epoch(context) == epoch) {
+                            val remaining = copies.filterNot { it.id == copy.id }
+                            val message = "Copia de Drive eliminada. Tus datos locales no cambiaron."
+                            if (remaining.isEmpty() || !alive()) {
+                                busy = false
+                                DriveState.notice(context, epoch, if (remaining.isEmpty()) "$message No quedan copias en esta lista." else message)
+                                publish()
+                            } else offerBackups(epoch, token, remaining, notice = message)
+                        }
+                    }
+                }
+            }
+        }, notice = notice))
+    }
+
+    private fun runNetwork(epoch: Long, token: String, operation: (DriveApi) -> Unit) {
+        DriveRuntime.io.execute {
+            if (!DriveRuntime.operations.tryLock(30, TimeUnit.SECONDS)) {
+                main.post { fail(epoch, "Otra operación de Drive sigue en curso. Intenta nuevamente.") }
+                return@execute
+            }
+            try {
+                DriveRuntime.checkCurrent(context, epoch)
+                operation(DriveRuntime.api(context, epoch))
             } catch (_: DriveCancelledException) {
-                main.post { busy = false; publish() }
+                // Reset or another authorization invalidated this operation.
             } catch (error: Exception) {
                 if (error is DriveHttpException && error.code == 401) {
                     DriveRuntime.clearRejectedToken(context, token)
                     DriveState.reconnect(context, epoch)
-                    DriveRuntime.schedule(context)
+                    runCatching { DriveRuntime.schedule(context) }
                 }
                 main.post { fail(epoch, DriveRuntime.failureMessage(error)) }
             } finally {
@@ -170,17 +249,18 @@ class DriveController(
     private fun confirmRestore(epoch: Long, restore: DriveRestoreResult) {
         if (!alive() || epoch != DriveState.epoch(context)) { busy = false; return }
         val expectedGeneration = BusinessStore(context).use { it.generation }
+        val date = runCatching { driveDate(Instant.parse(restore.createdTime)) }.getOrDefault(restore.createdTime)
         var accepted = false
         composeConfirmation?.let { show ->
             show("¿Reemplazar todos los datos locales?",
-                "Respaldo de Drive: ${restore.createdTime}. Se reemplazan clientes, productos, pedidos, pagos y gastos; no se fusionan datos. Los cambios posteriores se perderán. Antes se guarda una copia JSON local de seguridad, disponible en Exportar copia de seguridad previa.",
+                "Respaldo de Drive: $date. Se reemplazan clientes, productos, pedidos, pagos y gastos; no se fusionan datos. Los cambios posteriores se perderán. Antes se guarda una copia JSON local de seguridad, disponible en Administrar copias de seguridad previas.",
                 { applyRestore(epoch, restore, expectedGeneration) },
                 { busy = false; DriveState.notice(context, epoch, "Restauración cancelada; los datos locales no se cambiaron."); publish() })
             return
         }
         AlertDialog.Builder(activity)
             .setTitle("¿Reemplazar todos los datos locales?")
-            .setMessage("Respaldo de Drive: ${restore.createdTime}.\n\nSe reemplazarán clientes, productos, pedidos, pagos y gastos. No se fusionan datos. Los cambios posteriores a ese respaldo se perderán.\n\nAntes de aplicar se guardará una copia JSON local de seguridad. Para conservarla fuera de esta app, cancela y exporta tus datos locales primero.")
+            .setMessage("Respaldo de Drive: $date.\n\nSe reemplazarán clientes, productos, pedidos, pagos y gastos. No se fusionan datos. Los cambios posteriores a ese respaldo se perderán.\n\nAntes de aplicar se guardará una copia JSON local de seguridad. Para conservarla fuera de esta app, cancela y exporta tus datos locales primero.")
             .setNegativeButton("Cancelar") { _, _ -> }
             .setPositiveButton("Restaurar y reemplazar") { _, _ -> accepted = true; applyRestore(epoch, restore, expectedGeneration) }
             .setOnDismissListener {
@@ -216,8 +296,11 @@ class DriveController(
     }
 
     private fun alive() = !activity.isFinishing && !activity.isDestroyed
-    private fun show(message: String) { if (alive()) onStatus(message) }
-    private fun publish() = show(status(context))
+    private fun report(message: String) {
+        DriveState.notice(context, DriveState.epoch(context), message)
+        publish()
+    }
+    private fun publish() { if (alive()) onChanged() }
     private fun fail(epoch: Long, message: String) {
         if (DriveState.epoch(context) != epoch) return
         clearPending(epoch)
@@ -228,7 +311,6 @@ class DriveController(
 
     companion object {
         private const val REQUEST_AUTHORIZATION = 9041
-        fun status(context: Context): String = DriveState.status(context)
         fun isConnected(context: Context): Boolean = DriveState.connected(context)
         fun setAutomatic(context: Context, enabled: Boolean) {
             DriveState.preferences(context).edit().putBoolean("automatic", enabled).commit()
@@ -237,3 +319,14 @@ class DriveController(
         fun isAutomatic(context: Context): Boolean = DriveState.automatic(context)
     }
 }
+
+internal class DriveHistory(
+    val copies: List<DriveBackupEntry>,
+    val select: (DriveBackupEntry) -> Unit,
+    val cancel: () -> Unit,
+    val delete: ((DriveBackupEntry) -> Unit)? = null,
+    val notice: String? = null
+)
+
+internal fun driveDate(instant: Instant): String = DateTimeFormatter
+    .ofPattern("dd/MM/yyyy HH:mm:ss", Locale.getDefault()).withZone(ZoneId.systemDefault()).format(instant)

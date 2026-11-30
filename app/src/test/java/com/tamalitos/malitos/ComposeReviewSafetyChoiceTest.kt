@@ -23,7 +23,7 @@ internal class ComposeReviewSafetyChoiceTest : ComposeUiHarness() {
     @Test fun missingDocumentHandlerShowsErrorAndKeepsSafetyChoiceForRetry() {
         launch()
         val file = UiBackupFiles.safetyCopy(File(activity.filesDir, "respaldos-seguridad"), activity.store.exportBackup())
-        navigate("Respaldo"); click("Exportar copia de seguridad previa")
+        navigate("Respaldo"); click("Administrar copias de seguridad previas")
         val label = "${file.parentFile!!.name}/${file.name}"
         shadowOf(RuntimeEnvironment.getApplication()).checkActivities(true)
         assertNull(activity.packageManager.resolveActivity(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { type = "application/json"; addCategory(Intent.CATEGORY_OPENABLE) }, 0))
@@ -40,5 +40,30 @@ internal class ComposeReviewSafetyChoiceTest : ComposeUiHarness() {
         assertEquals(3103, launch.requestCode)
         assertEquals(file.canonicalPath, activity.pendingSafetyPath)
         assertTrue(activity.safetyChoices.isEmpty())
+    }
+
+    @Test fun deletesOnlySelectedPrivateBackupAfterTypingExactWord() {
+        launch()
+        activity.store.saveCustomer(Customer(name = "Cliente de prueba"))
+        val directory = File(activity.filesDir, "respaldos-seguridad")
+        val first = UiBackupFiles.safetyCopy(directory, activity.store.exportBackup())
+        val second = UiBackupFiles.safetyCopy(directory, activity.store.exportBackup())
+        navigate("Respaldo"); click("Administrar copias de seguridad previas")
+        compose.onNodeWithTag("safety-delete-${first.name}").activate()
+        compose.onNodeWithTag("backup-delete-confirm").assertIsNotEnabled()
+        field("backup-delete-word", "eliminar")
+        compose.onNodeWithTag("backup-delete-confirm").assertIsNotEnabled()
+        assertTrue(first.isFile)
+        field("backup-delete-word", "ELIMINAR")
+        compose.onNodeWithTag("backup-delete-confirm").assertIsEnabled().activate()
+        compose.waitUntil(10_000) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            !UiBackupJobs.isRunning && activity.safetyChoices == listOf(second)
+        }
+        synchronizeCompose()
+        assertFalse(first.exists())
+        assertTrue(second.isFile)
+        assertEquals(listOf(second), activity.safetyChoices)
+        assertEquals("Cliente de prueba", activity.store.customers().single().name)
     }
 }

@@ -49,18 +49,7 @@ Coverage: strict money parsing and overflow; all initial payment modes; derived 
 
 Only DATA tests were selected. All main and test Kotlin sources compiled in the final Gradle runs, but UI/Drive/application-startup integration tests were not run by this worker. Parent should verify application startup/WorkManager separately; the DATA unit tests deliberately do not initialize Drive scheduling. Remaining build warnings are deprecations in `MainActivity.kt` and `UiActivityTest.kt`, not DATA files.
 
-### Optional isolated runner (only if parallel sources are temporarily incomplete)
-
-```bash
-source tools/env.sh
-./gradlew --init-script app/src/test/java/com/tamalitos/malitos/DataClasspath.init.gradle \
-  dataRuntimeClasspath --no-daemon --max-workers=1
-python3 app/src/test/java/com/tamalitos/malitos/DataRunTests.py
-# Or one owned class:
-python3 app/src/test/java/com/tamalitos/malitos/DataRunTests.py BusinessStoreTest
-```
-
-These helpers do not edit the project build configuration. They resolve its real runtime artifacts and compile/run real owned source files; generated files live in `build/data-isolated/`. They are not an APK/integration test substitute.
+El ejecutor aislado temporal se retiró: usa las tareas normales de Gradle indicadas arriba. Los resultados históricos se conservan en `data-evidence/`.
 
 ## JSON backup v1
 

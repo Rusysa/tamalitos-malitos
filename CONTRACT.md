@@ -1,5 +1,7 @@
 # Tamalitos Malitos — implementation contract
 
+> Documento histórico de la implementación inicial. Para la estructura y el flujo de Drive actuales, consulta [Arquitectura](docs/ARQUITECTURA.md) y [Google Drive](docs/GOOGLE_DRIVE.md).
+
 User's Word project requests Android 8.1+, SQLite offline, clients, orders, inventory, reports and Drive backups. Latest user clarifies priority: customer directory, orders, expenses; initial payment full/half/unpaid, later installments and debt. No Google Cloud configured; implement real Drive integration with honest setup and failure states. Spanish UI, MXN default (document assumption), no sample personal/business data seeded, no secrets, no server needed. One device, backup/restore (NOT concurrent multidevice synchronization).
 
 ## Build (parent owns all Gradle/config/manifest/resources except UI-created resources)

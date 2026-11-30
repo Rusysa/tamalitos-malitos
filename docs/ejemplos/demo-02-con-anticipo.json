@@ -1,0 +1,54 @@
+{
+  "format": "com.tamalitos.malitos.backup",
+  "version": 1,
+  "currency": "MXN",
+  "exportedAt": 1796065200000,
+  "customers": [
+    {"id":1,"name":"Mariana Solverde","phone":"","address":"","notes":"Prefiere recoger en el mostrador por la tarde."},
+    {"id":2,"name":"Diego Lunaclara","phone":"","address":"","notes":"Pide la salsa aparte."},
+    {"id":3,"name":"Valeria Monteazul","phone":"","address":"Recepción del Taller Jacaranda","notes":"Dejar el pedido a nombre de Valeria."},
+    {"id":4,"name":"Javier Pradoalto","phone":"","address":"","notes":"Suele recoger antes del mediodía."},
+    {"id":5,"name":"Rocío Delbrisa","phone":"","address":"","notes":"Prefiere empaques de cinco piezas."},
+    {"id":6,"name":"Lucía Ríosalba","phone":"","address":"Entrada lateral del Salón Nube de Maíz","notes":"La entrega es para una reunión."},
+    {"id":7,"name":"Andrés Miraloma","phone":"","address":"","notes":"Prefiere vasos con tapa."},
+    {"id":8,"name":"Elena Saucedeluna","phone":"","address":"","notes":"Recoge antes de abrir su taller."},
+    {"id":9,"name":"Mateo Claravista","phone":"","address":"Mostrador del Taller Colibrí de Papel","notes":"Prefiere que el pedido vaya etiquetado."},
+    {"id":10,"name":"Sofía Campoluz","phone":"","address":"","notes":"Prefiere recoger los fines de semana."}
+  ],
+  "products": [
+    {"id":1,"name":"Tamal verde","priceCents":2500,"stock":24,"active":true},
+    {"id":2,"name":"Tamal rojo","priceCents":2600,"stock":20,"active":true},
+    {"id":3,"name":"Tamal de mole","priceCents":2800,"stock":18,"active":true},
+    {"id":4,"name":"Tamal de rajas","priceCents":2400,"stock":8,"active":true},
+    {"id":5,"name":"Tamal dulce","priceCents":2200,"stock":4,"active":true},
+    {"id":6,"name":"Tamal oaxaqueño","priceCents":3200,"stock":12,"active":true},
+    {"id":7,"name":"Atole de vainilla","priceCents":1800,"stock":null,"active":true},
+    {"id":8,"name":"Champurrado","priceCents":2000,"stock":null,"active":true},
+    {"id":9,"name":"Tamal de frijol y queso","priceCents":3500,"stock":9,"active":true},
+    {"id":10,"name":"Atole de fresa","priceCents":1600,"stock":null,"active":false}
+  ],
+  "orders": [
+    {"id":1,"customerId":1,"customerName":"Mariana Solverde","deliveryDate":"2026-12-01","deliveryAddress":"Recoge en mostrador","notes":"Dos paquetes de seis, para recoger a las 17:30.","status":"PREPARING","items":[{"productId":1,"description":"Tamal verde","quantity":12,"unitPriceCents":2500,"stockReserved":true}],"payments":[{"id":11,"orderId":1,"amountCents":15000,"timestamp":1796065200000,"note":"Anticipo por transferencia"}]},
+    {"id":2,"customerId":2,"customerName":"Diego Lunaclara","deliveryDate":"2026-11-28","deliveryAddress":"","notes":"Salsa aparte en un recipiente pequeño.","status":"DELIVERED","items":[{"productId":2,"description":"Tamal rojo","quantity":6,"unitPriceCents":2600,"stockReserved":true}],"payments":[{"id":1,"orderId":2,"amountCents":7800,"timestamp":1795802400000,"note":"Anticipo en efectivo"},{"id":2,"orderId":2,"amountCents":7800,"timestamp":1795888800000,"note":"Liquidó al recoger"}]},
+    {"id":3,"customerId":3,"customerName":"Valeria Monteazul","deliveryDate":"2026-11-30","deliveryAddress":"Recepción del Taller Jacaranda","notes":"Entregar entre las 16:00 y las 17:00.","status":"PREPARING","items":[{"productId":3,"description":"Tamal de mole","quantity":10,"unitPriceCents":2800,"stockReserved":true}],"payments":[{"id":3,"orderId":3,"amountCents":14000,"timestamp":1795888800000,"note":"Anticipo por transferencia"},{"id":4,"orderId":3,"amountCents":6000,"timestamp":1795975200000,"note":"Segundo abono"}]},
+    {"id":4,"customerId":4,"customerName":"Javier Pradoalto","deliveryDate":"2026-11-29","deliveryAddress":"","notes":"Recogió al mediodía.","status":"DELIVERED","items":[{"productId":4,"description":"Tamal de rajas","quantity":8,"unitPriceCents":2400,"stockReserved":true}],"payments":[{"id":5,"orderId":4,"amountCents":19200,"timestamp":1795975200000,"note":"Pago completo en mostrador"}]},
+    {"id":5,"customerId":5,"customerName":"Rocío Delbrisa","deliveryDate":"2026-11-29","deliveryAddress":"Recoge en mostrador","notes":"Quedaron dos bolsas de cinco. Pendiente confirmar nueva hora.","status":"PENDING","items":[{"productId":5,"description":"Tamal dulce","quantity":10,"unitPriceCents":2200,"stockReserved":true}],"payments":[{"id":6,"orderId":5,"amountCents":11000,"timestamp":1795888800000,"note":"Anticipo en efectivo"}]},
+    {"id":6,"customerId":6,"customerName":"Lucía Ríosalba","deliveryDate":"2026-12-02","deliveryAddress":"Entrada lateral del Salón Nube de Maíz","notes":"Llevar antes de las 18:00 y dejar en la mesa de recepción.","status":"PREPARING","items":[{"productId":6,"description":"Tamal oaxaqueño","quantity":6,"unitPriceCents":3200,"stockReserved":true}],"payments":[{"id":7,"orderId":6,"amountCents":19200,"timestamp":1796061600000,"note":"Pago completo por transferencia"}]},
+    {"id":7,"customerId":7,"customerName":"Andrés Miraloma","deliveryDate":"2026-11-30","deliveryAddress":"","notes":"Cinco vasos con tapa. Quedó un saldo pendiente.","status":"DELIVERED","items":[{"productId":7,"description":"Atole de vainilla","quantity":5,"unitPriceCents":1800,"stockReserved":false}],"payments":[{"id":8,"orderId":7,"amountCents":4500,"timestamp":1796061600000,"note":"Anticipo"}]},
+    {"id":8,"customerId":8,"customerName":"Elena Saucedeluna","deliveryDate":"2026-11-30","deliveryAddress":"","notes":"Pedido para el equipo del taller.","status":"DELIVERED","items":[{"productId":8,"description":"Champurrado","quantity":8,"unitPriceCents":2000,"stockReserved":false}],"payments":[{"id":9,"orderId":8,"amountCents":16000,"timestamp":1796061600000,"note":"Pago completo en efectivo"}]},
+    {"id":9,"customerId":9,"customerName":"Mateo Claravista","deliveryDate":"2026-12-04","deliveryAddress":"Mostrador del Taller Colibrí de Papel","notes":"Marcar el paquete con el sabor y el nombre.","status":"PENDING","items":[{"productId":9,"description":"Tamal de frijol y queso","quantity":4,"unitPriceCents":3500,"stockReserved":true}],"payments":[{"id":10,"orderId":9,"amountCents":7000,"timestamp":1796061600000,"note":"Anticipo para apartar"}]},
+    {"id":10,"customerId":10,"customerName":"Sofía Campoluz","deliveryDate":"2026-12-05","deliveryAddress":"","notes":"Canceló por cambio de fecha de la reunión; no dejó anticipo.","status":"CANCELLED","items":[{"productId":10,"description":"Atole de fresa","quantity":3,"unitPriceCents":1600,"stockReserved":false}],"payments":[]}
+  ],
+  "expenses": [
+    {"id":1,"description":"Masa de maíz","category":"Ingredientes","amountCents":8500,"date":"2026-11-27","notes":"Compra para la tanda del sábado."},
+    {"id":2,"description":"Hojas para tamal","category":"Ingredientes","amountCents":5200,"date":"2026-11-27","notes":"Dos paquetes de hojas secas."},
+    {"id":3,"description":"Chiles para salsa","category":"Ingredientes","amountCents":3600,"date":"2026-11-27","notes":"Chile verde y guajillo."},
+    {"id":4,"description":"Pollo para relleno","category":"Ingredientes","amountCents":7900,"date":"2026-11-28","notes":"Para deshebrar en la tanda de mole."},
+    {"id":5,"description":"Bolsas para entrega","category":"Empaque","amountCents":4200,"date":"2026-11-28","notes":"Bolsas medianas de papel."},
+    {"id":6,"description":"Vasos y tapas","category":"Empaque","amountCents":3800,"date":"2026-11-28","notes":"Para atole y champurrado."},
+    {"id":7,"description":"Traslado al mercado","category":"Transporte","amountCents":4500,"date":"2026-11-29","notes":"Ida y vuelta para recoger insumos."},
+    {"id":8,"description":"Gas para cocción","category":"Servicios","amountCents":10500,"date":"2026-11-29","notes":"Parte del consumo de la semana."},
+    {"id":9,"description":"Cacao y canela","category":"Ingredientes","amountCents":5700,"date":"2026-11-30","notes":"Para preparar champurrado."},
+    {"id":10,"description":"Reparto de pedidos de la tarde","category":"Transporte","amountCents":3200,"date":"2026-11-30","notes":"Viaje corto con dos entregas."}
+  ]
+}

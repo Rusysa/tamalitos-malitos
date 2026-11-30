@@ -13,15 +13,22 @@ import androidx.compose.runtime.Composable
 @Composable internal fun Customers(a: MainActivity, state: BusinessUiState) {
     val rows = state.customers.filter { customer -> a.customerQuery.isBlank() ||
         listOf(customer.name, customer.phone, customer.address, customer.notes).any { it.contains(a.customerQuery.trim(), ignoreCase = true) } }
-    LazyColumn(Modifier.fillMaxSize().testTag("customer-list"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val density = LocalLayoutDensity.current
+    LazyColumn(Modifier.fillMaxSize().testTag("customer-list"), contentPadding = PaddingValues(density.pagePadding), verticalArrangement = Arrangement.spacedBy(density.sectionGap)) {
         item { Heading("Directorio de clientes", "Contacto, pedidos y cuenta del cliente") }
         item { Action("Agregar cliente", true) { a.customerForm() } }
         item { Input("Buscar cliente por nombre o teléfono", a.customerQuery) { a.customerQuery = it } }
         if(rows.isEmpty()) item { Empty(if(a.customerQuery.isBlank()) "Todavía no hay clientes" else "Sin coincidencias", "Agrega un cliente o cambia la búsqueda.") }
-        items(rows, key = { it.id }) { customer -> InfoCard {
-            Text(customer.name, style = androidx.compose.material3.MaterialTheme.typography.titleLarge); Text(customer.phone); Text(customer.address)
-            Action("Ver cliente: ${customer.name}") { a.navigate("Clientes", customer.id) }
-        } }
+        items(rows, key = { it.id }) { customer ->
+            if (density.extraCompact) {
+                CompactRecord(customer.name, listOf(customer.phone, customer.address).filter { it.isNotBlank() }.joinToString(" · ")) {
+                    a.navigate("Clientes", customer.id)
+                }
+            } else InfoCard {
+                Text(customer.name, style = androidx.compose.material3.MaterialTheme.typography.titleLarge); Text(customer.phone); Text(customer.address)
+                Action("Ver cliente: ${customer.name}") { a.navigate("Clientes", customer.id) }
+            }
+        }
     }
 }
 @Composable internal fun CustomerDetail(a: MainActivity, state: BusinessUiState) {

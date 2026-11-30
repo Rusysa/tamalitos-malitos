@@ -67,6 +67,7 @@ internal object DriveRuntime {
         is DriveHttpException -> when (error.code) {
             401 -> "Drive rechazó la autorización (HTTP 401). Reconecta Google Drive."
             403 -> "Drive no permite esta operación (HTTP 403). Revisa permiso appdata, cuota y configuración de Google Cloud."
+            404 -> "Drive ya no encuentra esa copia. Abre de nuevo la lista de respaldos."
             429 -> "Drive limitó las solicitudes (HTTP 429). Intenta más tarde."
             else -> "No se completó la operación: Drive respondió HTTP ${error.code}."
         }

@@ -59,26 +59,86 @@ class DriveApiTest {
         assertEquals(listOf("old9", "old10", "old11"), deleted)
     }
 
-    @Test fun restoresOnlyNewestVerifiedOwnedSnapshotAfterCheckingDownloadedChecksum() {
-        val bytes = DriveSnapshot.encode("{\"version\":1,\"customers\":[]}", 1)
+    @Test fun listsVerifiedCopiesAcrossPagesAndDownloadsOnlyTheChosenOlderCopy() {
+        val payload = "{\"version\":1,\"customers\":[]}"
+        val bytes = DriveSnapshot.encode(payload, 1)
         val name = "tamalitos-v1-1-00000000-0000-0000-0000-000000000000.json"
-        val meta = metadata(bytes, name)
-        meta.getJSONObject("appProperties").put("verified", "true")
+        val older = metadata(bytes, name).put("id", "older")
+        val newer = metadata(bytes, name).put("id", "newer").put("createdTime", "2026-02-01T00:00:00Z")
+        listOf(older, newer).forEach { it.getJSONObject("appProperties").put("verified", "true") }
         val requests = mutableListOf<DriveRequest>()
         val api = DriveApi(DriveTransport { req ->
             requests.add(req)
             when {
-                req.url.contains("alt=media") -> DriveResponse(200, bytes)
-                req.url.contains("exact_uploaded_id") -> DriveResponse(200, meta.toString().toByteArray())
+                req.url.contains("/older?alt=media") -> DriveResponse(200, bytes)
+                req.url.contains("/older?fields=") -> DriveResponse(200, older.toString().toByteArray())
+                req.url.contains("pageToken=next") -> DriveResponse(200, JSONObject().put("files", org.json.JSONArray().put(newer)).toString().toByteArray())
                 else -> DriveResponse(200, JSONObject().put("files", org.json.JSONArray()
                     .put(metadata(bytes, "unrelated.json").put("createdTime", "2027-01-01T00:00:00Z"))
-                    .put(meta)).toString().toByteArray())
+                    .put(metadata(bytes, name).put("id", "unverified"))
+                    .put(older)).put("nextPageToken", "next").toString().toByteArray())
             }
         })
-        val restored = api.restoreLatest("ephemeral")
-        assertEquals("{\"version\":1,\"customers\":[]}", restored.businessJson)
-        assertEquals("exact_uploaded_id", restored.id)
+        val copies = api.listBackups("ephemeral")
+        assertEquals(listOf("newer", "older"), copies.map { it.id })
+        assertFalse(requests.any { it.url.contains("alt=media") })
+        val restored = api.downloadBackup("ephemeral", copies.last())
+        assertEquals(payload, restored.businessJson)
+        assertEquals("older", restored.id)
+        assertTrue(requests.last().url.contains("/older?alt=media"))
         assertTrue(requests.all { it.method == "GET" })
+    }
+
+    @Test fun rejectsChangedMetadataBeforeMediaAndRejectsCorruptMedia() {
+        val bytes = DriveSnapshot.encode("{\"version\":1}", 1)
+        val meta = metadata(bytes, "tamalitos-v1-1-00000000-0000-0000-0000-000000000000.json")
+        val props = meta.getJSONObject("appProperties").put("verified", "true")
+        var downloads = 0
+        val api = DriveApi(DriveTransport { req ->
+            when {
+                req.url.contains("alt=media") -> {
+                    downloads++
+                    DriveResponse(200, ByteArray(bytes.size))
+                }
+                req.url.contains("/exact_uploaded_id?") -> DriveResponse(200, meta.toString().toByteArray())
+                else -> DriveResponse(200, JSONObject().put("files", org.json.JSONArray().put(meta)).toString().toByteArray())
+            }
+        })
+        val selected = api.listBackups("ephemeral").single()
+        props.put("sha256", "a".repeat(64))
+        assertThrows(IllegalStateException::class.java) { api.downloadBackup("ephemeral", selected) }
+        assertEquals(0, downloads)
+        props.put("sha256", selected.sha256)
+        assertThrows(IllegalStateException::class.java) { api.downloadBackup("ephemeral", selected) }
+        assertEquals(1, downloads)
+    }
+
+    @Test fun deletesOnlyTheExactVerifiedEntryAfterRecheckingItAndPropagatesDriveFailure() {
+        val bytes = DriveSnapshot.encode("{\"version\":1}", 1)
+        val meta = metadata(bytes, "tamalitos-v1-1-00000000-0000-0000-0000-000000000000.json")
+        val props = meta.getJSONObject("appProperties").put("verified", "true")
+        val targets = mutableListOf<String>()
+        var deleteCode = 204
+        val api = DriveApi(DriveTransport { req ->
+            when {
+                req.method == "DELETE" -> {
+                    targets.add(req.url)
+                    DriveResponse(deleteCode, byteArrayOf())
+                }
+                req.url.contains("/exact_uploaded_id?") -> DriveResponse(200, meta.toString().toByteArray())
+                else -> DriveResponse(200, JSONObject().put("files", org.json.JSONArray().put(meta)).toString().toByteArray())
+            }
+        })
+        val selected = api.listBackups("ephemeral").single()
+        props.put("sha256", "a".repeat(64))
+        assertThrows(IllegalStateException::class.java) { api.deleteBackup("ephemeral", selected) }
+        assertTrue(targets.isEmpty())
+        props.put("sha256", selected.sha256)
+        deleteCode = 403
+        assertThrows(DriveHttpException::class.java) { api.deleteBackup("ephemeral", selected) }
+        deleteCode = 204
+        api.deleteBackup("ephemeral", selected)
+        assertEquals(List(2) { "https://www.googleapis.com/drive/v3/files/exact_uploaded_id" }, targets)
     }
 
     @Test fun rejectsCommitMetadataThatNoLongerMatchesUploadedBytes() {
@@ -159,9 +219,9 @@ class DriveApiTest {
         }
     }
 
-    @Test fun noRecognizedSnapshotCannotRestoreArbitraryJson() {
+    @Test fun noRecognizedSnapshotReturnsEmptyHistory() {
         val fake = TestOnlyDrive(DriveSnapshot.encode("{\"version\":1}", 1))
-        assertThrows(IllegalStateException::class.java) { DriveApi(fake).restoreLatest("test-memory-only") }
+        assertTrue(DriveApi(fake).listBackups("test-memory-only").isEmpty())
     }
 
     @Test fun uploadReadsBackExactTargetBeforeReturningSuccess() {

@@ -1,10 +1,14 @@
 # Tamalitos Malitos — Android
 
-Aplicación Android en Kotlin con Jetpack Compose y Material Design 3 para clientes, pedidos, pagos parciales, gastos, catálogo e informes; funciona sin internet con SQLite. Android mínimo 8.1. Interfaz adaptable a teléfonos y tabletas horizontales. Ver docs/ALCANCE.md para los requisitos del Word y docs/REDISENO.md para la migración de interfaz.
+Aplicación Android en Kotlin con Jetpack Compose para clientes, pedidos, abonos, gastos, catálogo e informes. Los datos se guardan en SQLite y la operación del negocio no requiere internet ni una cuenta Google. Compatible con Android 8.1 o posterior.
 
-## Estado del proyecto
+## Respaldos
 
-Rediseño 1.1.0 para publicación como versión de desarrollo, no como versión certificada para producción. Las pruebas JVM más recientes registran 125 casos en 29 suites, sin fallos, errores ni omitidas. Hay evidencia de seis pruebas instrumentadas API27, respaldo SAF real y guardado mediante toque Android con el teclado abierto. Lint: cero errores y 29 advertencias. Se corrigieron la admisión de escrituras, el orden de lecturas, la selección SAF, la búsqueda, el refresh tras escritura fallida y el cierre de otro editor desde un guardado anterior. El callback de error del guardado ahora protege la identidad del formulario; esta corrección y las nuevas mejoras operativas están pendientes de pruebas en Android Studio (ver docs/PRUEBAS-MEJORAS.md). Las pruebas verdes no equivalen a una aprobación independiente final de todo el rediseño. Google Drive requiere configuración de Google Cloud y pruebas con una cuenta real.
+- **Local:** exporta o importa un JSON desde **Respaldo**. Conserva al menos una copia en una ubicación privada fuera de la app.
+- **Google Drive:** tras configurar OAuth, abre **Respaldo → Autorizar Google Drive y respaldar** y confirma que la copia figura como verificada. Después puedes activar el respaldo automático (aproximadamente cada 12 horas, con red).
+- **Restauración:** en **Ver respaldos de Google Drive** puedes elegir una copia por fecha. Confirmar reemplaza los datos locales, no los fusiona; se guarda primero una copia local de seguridad.
+
+Las copias de Drive están en el espacio privado de la app, no en **Mi unidad**. No hay sincronización entre dispositivos ni cifrado adicional de los archivos JSON. Completa la [configuración de Google Cloud y la prueba con una cuenta real](docs/GOOGLE_DRIVE.md) antes de depender de Drive.
 
 ## Interfaz adaptable
 
@@ -13,7 +17,8 @@ Rediseño 1.1.0 para publicación como versión de desarrollo, no como versión 
 - Desde 600dp de ancho disponible: navegación lateral desplazable.
 - Desde 840dp: directorio/ficha de cliente y lista/detalle de pedido simultáneos.
 - Formularios con ancho limitado, desplazamiento, calendario Material y ajuste a teclado y poca altura.
-- Selector claro/oscuro/sistema con preferencia persistente, paleta propia, tarjetas con iconos y gráficos nativos de importes, estados y gastos; se conservan SQLite, centavos MXN y el formato de respaldos. Estos cambios están pendientes de pruebas en Android Studio; ver docs/PRUEBAS-MEJORAS.md.
+- Selector claro/oscuro/sistema con preferencia persistente, tarjetas con iconos y gráficos de importes, estados y gastos.
+- En **Apariencia → Espacio en pantalla**, elige densidad automática, compacta, muy compacta o cómoda en cualquier dispositivo.
 - La rotación conserva navegación y borradores. Un inicio de proceso nuevo descarta referencias/borradores de una generación anterior por seguridad.
 
 Los APK, el ZIP de entrega, las credenciales y los ajustes locales de Android Studio no se incluyen en Git. Después de clonar, configurar el SDK local y JDK17 en Android Studio.
@@ -46,21 +51,15 @@ Para instalar con depuración USB activada:
 
     adb install -r app/build/outputs/apk/debug/app-debug.apk
 
-La entrega local contiene entregables/Tamalitos-Malitos-debug.apk, pero esa carpeta no se publica en Git. Para obtener el APK del código actual, ejecutar `assembleDebug` y usar app/build/outputs/apk/debug/app-debug.apk. Es una compilación de desarrollo; para distribución pública hace falta una clave de firma de producción que no se genera ni publica sin tu decisión.
+El APK generado es de desarrollo. Para distribuir la app, usa una firma de producción y registra su huella por separado en Google Cloud.
 
-## Uso y respaldo
+## Documentación
 
-- docs/MANUAL.md: flujo de clientes, pedidos, abonos y gastos.
-- docs/GOOGLE_DRIVE.md: proyecto de Google Cloud, OAuth Android y autorización.
-- docs/DATA.md: modelo de datos y reglas de integridad.
-- docs/ALCANCE.md: alcance, supuestos y limitaciones.
-- docs/VERIFICACION-COMPOSE.md: resultados ejecutados para el rediseño 1.1.0.
-- docs/VERIFICACION.md: evidencia histórica del APK anterior.
-- docs/REDISENO.md: criterios y matriz de pruebas de Compose y ventanas adaptables.
-
-No se necesita Google para registrar operaciones. Drive requiere configuración y una cuenta autorizada. Los respaldos locales contienen datos personales sin cifrado adicional: guardarlos en una ubicación privada y proteger el teléfono con bloqueo de pantalla. No hay token, contraseña ni secreto de Google en el repositorio.
-
-La copia de Drive es un respaldo/restauración de un solo dispositivo; no es un sistema de sincronización simultánea entre teléfonos. WorkManager respeta las restricciones de batería y conectividad de Android y no garantiza una hora exacta.
+- [Instalación](docs/INSTALACION.md) y [manual de uso](docs/MANUAL.md).
+- [Respaldos JSON de ejemplo](docs/ejemplos/README.md) para probar la app sin información real.
+- [Google Drive](docs/GOOGLE_DRIVE.md): OAuth Android, respaldo y prueba de recuperación.
+- [Arquitectura](docs/ARQUITECTURA.md) y [modelo de datos](docs/DATA.md).
+- [Alcance](docs/ALCANCE.md), [rediseño](docs/REDISENO.md) y [verificación histórica](docs/VERIFICACION-COMPOSE.md).
 
 ## Pruebas
 

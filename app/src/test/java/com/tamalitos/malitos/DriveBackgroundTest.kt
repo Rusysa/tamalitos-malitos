@@ -41,6 +41,6 @@ class DriveBackgroundTest {
         assertEquals(0, backups)
         assertFalse(DriveState.connected(context))
         assertTrue(DriveState.automatic(context))
-        assertTrue(DriveState.status(context).contains("Reconecta"))
+        assertEquals(DriveConnection.RECONNECT, DriveState.status(context).connection)
     }
 }

@@ -65,6 +65,26 @@ internal class UiActivityTest : ComposeUiHarness() {
         assertFalse(DriveController.isConnected(activity))
     }
 
+    @Test fun driveConnectionAndChangesStayInsideBackupCard() {
+        launch()
+        compose.runOnIdle { DriveState.preferences(activity).edit().clear().commit() }
+        navigate("Respaldo")
+        compose.onNodeWithTag("drive-status").performScrollTo()
+        compose.onNodeWithText("Sin conectar").assertIsDisplayed()
+
+        compose.runOnIdle { DriveState.verified(activity, DriveState.epoch(activity), 1796061600000L, null) }
+        synchronizeCompose()
+        compose.onNodeWithText("Conectado").assertIsDisplayed()
+        compose.onNodeWithText("Última copia verificada:", substring = true).assertExists()
+
+        compose.runOnIdle { DriveState.beginAuthorization(activity, "BACKUP"); activity.drive.connectAndBackup() }
+        synchronizeCompose()
+        compose.onNodeWithText("Autorización pendiente").assertExists()
+        compose.onNodeWithText("Ya hay una operación de Drive en curso.", substring = true).assertExists()
+        assertTrue(activity.notice.isBlank())
+        assertNull(activity.problem)
+    }
+
     @Test fun orderFiltersSurviveRecreationAndResetTogether() {
         launch()
         compose.runOnIdle {
@@ -79,6 +99,7 @@ internal class UiActivityTest : ComposeUiHarness() {
         assertEquals(DeliveryFilter.TOMORROW, activity.model.session.deliveryFilter)
         assertTrue(activity.model.session.owingOnly)
         assertEquals(OrderSort.BALANCE, activity.model.session.orderSort)
+        compose.onNodeWithTag("order-list").performScrollToNode(hasText("Restablecer filtros"))
         click("Restablecer filtros")
         assertEquals("", activity.orderQuery)
         assertEquals(0, activity.orderFilter)

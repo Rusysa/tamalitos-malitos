@@ -31,7 +31,7 @@ internal class ReviewDriveResetTest : ComposeUiHarness() {
         assertTrue(activity.drive.handleActivityResult(9041, Activity.RESULT_OK, Intent()))
         assertFalse(DriveController.isConnected(activity))
         activity.drive.connectAndBackup()
-        assertTrue("recovery must launch authorization rather than remain pending", DriveState.status(activity).contains("Solicitando autorización"))
+        assertTrue("recovery must launch authorization rather than remain pending", DriveState.status(activity).notice.contains("Solicitando autorización"))
     }
     @Test fun staleResultWithoutAPendingResolutionCannotReleaseAnActiveOperation() {
         val c = Robolectric.buildActivity(Activity::class.java).setup(); val a = c.get()

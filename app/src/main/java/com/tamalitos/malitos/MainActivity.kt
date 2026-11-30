@@ -1,6 +1,7 @@
 package com.tamalitos.malitos
 
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,6 +16,7 @@ internal data class UiConfirmation(val title: String, val detail: String, val la
 
 class MainActivity : ComponentActivity() {
     internal var appearance by mutableStateOf(AppearanceMode.SYSTEM)
+    internal var densityMode by mutableStateOf(DensityMode.AUTO)
     internal lateinit var store: BusinessStore
     internal lateinit var drive: DriveController
     internal lateinit var model: BusinessViewModel
@@ -77,6 +79,7 @@ class MainActivity : ComponentActivity() {
         set(value) { model.session.pendingDocumentGeneration = value }
     internal var confirmation by mutableStateOf<UiConfirmation?>(null)
     internal var safetyChoices by mutableStateOf<List<java.io.File>>(emptyList())
+    internal var driveHistory by mutableStateOf<DriveHistory?>(null)
     internal var notice: String
         get() = model.session.notice
         set(value) { model.session.notice = value }
@@ -84,17 +87,26 @@ class MainActivity : ComponentActivity() {
         get() = model.session.problem
         set(value) { model.session.problem = value }
     internal var backupRevision by mutableIntStateOf(0)
+    private val driveStateListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> backupRevision++ }
     internal val captureDraft: (() -> Bundle)? get() = draftKind?.let { { Bundle(draft) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         appearance = AppearancePreferences.read(this)
+        densityMode = AppearancePreferences.readDensity(this)
         store = BusinessStore(applicationContext)
         model = ViewModelProvider(this, ViewModelProvider.AndroidViewModelFactory(application))[BusinessViewModel::class.java]
         UiBackupJobs.attach(this)
-        drive = DriveController(this, { status -> runOnUiThread { if (!isDestroyed) { message(status); render() } } },
+        drive = DriveController(this, { runOnUiThread { if (!isDestroyed) backupRevision++ } },
             { runOnUiThread { if (!isDestroyed) onBusinessRestored() } },
-            { title, detail, accept, cancel -> confirm(title, detail, "Restaurar y reemplazar", cancel, accept) })
+            { title, detail, accept, cancel ->
+                if (confirmation != null || draftKind != null || safetyChoices.isNotEmpty() || UiBackupJobs.isRunning) cancel()
+                else confirm(title, detail, "Restaurar y reemplazar", cancel, accept)
+            },
+            showHistory = { history ->
+                if (screen == "Respaldo" && confirmation == null && safetyChoices.isEmpty() && !UiBackupJobs.isRunning) driveHistory = history
+                else history.cancel()
+            })
         if (!model.session.initialized) savedInstanceState?.let { saved ->
             screen = saved.getString("screen", "Inicio"); selectedId = saved.getLong("selectedId")
             customerQuery = saved.getString("customerQuery", ""); orderQuery = saved.getString("orderQuery", "")
@@ -158,8 +170,18 @@ class MainActivity : ComponentActivity() {
         outState.putString("pendingSafetyPath", pendingSafetyPath); outState.putLong("pendingDocumentGeneration", pendingDocumentGeneration)
         super.onSaveInstanceState(outState)
     }
+    override fun onStart() {
+        super.onStart()
+        DriveState.preferences(this).registerOnSharedPreferenceChangeListener(driveStateListener)
+        backupRevision++
+    }
+    override fun onStop() {
+        DriveState.preferences(this).unregisterOnSharedPreferenceChangeListener(driveStateListener)
+        super.onStop()
+    }
     override fun onDestroy() {
         UiBackupJobs.detach(this); store.close(); super.onDestroy()
+        cancelDriveHistory()
         // Downloaded Drive approvals belong to this Activity. Explicitly cancel on
         // recreation rather than retain callback lambdas or silently lose the dialog.
         // Local imports are URI/generation state and are rebuilt by onCreate instead.
@@ -173,6 +195,7 @@ class MainActivity : ComponentActivity() {
     internal fun navigate(destination: String, id: Long = 0) { screen = destination; selectedId = id; render() }
     internal fun render() { backupRevision++; model.refresh(reportFrom, reportTo, ::error) }
     internal fun onBusinessRestored() {
+        cancelDriveHistory()
         closeEditor(); confirmation?.cancel?.invoke(); confirmation = null; safetyChoices = emptyList()
         pendingImportUri = null; pendingSafetyPath = null; selectedId = 0; screen = "Inicio"; render()
     }
@@ -188,6 +211,15 @@ class MainActivity : ComponentActivity() {
         confirmation = UiConfirmation(heading, detail, label, store.generation, action, cancel)
     }
     internal fun cancelConfirmation() { confirmation?.cancel?.invoke(); confirmation = null; pendingImportUri = null }
+    internal fun cancelDriveHistory() {
+        val history = driveHistory
+        driveHistory = null
+        history?.cancel?.invoke()
+    }
+    internal fun setDensity(mode: DensityMode) {
+        AppearancePreferences.writeDensity(this, mode)
+        densityMode = mode
+    }
     internal fun acceptConfirmation(captured: UiConfirmation? = confirmation) {
         captured ?: return
         if (confirmation !== captured) { error("Esta confirmación ya no está activa. Vuelve a abrir la acción."); return }

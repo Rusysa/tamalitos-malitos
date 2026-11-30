@@ -15,6 +15,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable internal fun OrderRow(a: MainActivity, order: Order) {
+    if (LocalLayoutDensity.current.extraCompact) {
+        CompactRecord(
+            "Pedido #${order.id} · ${order.customerName}",
+            "${a.statusLabel(order.status)} · ${a.dateLabel(order.deliveryDate)}\nTotal ${Money.format(order.totalCents)} · Saldo ${Money.format(order.balanceCents)}"
+        ) { a.navigate("Pedidos", order.id) }
+        return
+    }
     InfoCard {
         Text("Pedido #${order.id} · ${order.customerName}", style = MaterialTheme.typography.titleMedium)
         OrderStatusBadge(a.statusLabel(order.status), order.status)
@@ -46,7 +53,8 @@ import java.time.format.DateTimeFormatter
     val session = a.model.session
     val rows = filterOrders(state.orders, a.orderQuery, statuses[a.orderFilter.coerceIn(0, 4)],
         session.deliveryFilter, session.owingOnly, session.orderSort)
-    LazyColumn(Modifier.fillMaxSize().testTag("order-list"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val density = LocalLayoutDensity.current
+    LazyColumn(Modifier.fillMaxSize().testTag("order-list"), contentPadding = PaddingValues(density.pagePadding), verticalArrangement = Arrangement.spacedBy(density.sectionGap)) {
         item { Heading("Pedidos", "Entregas, anticipos y abonos") }
         item { Action("Nuevo pedido", true) { a.orderForm() } }
         item { Input("Buscar pedido por cliente o referencia", a.orderQuery) { a.orderQuery = it } }

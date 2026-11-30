@@ -23,7 +23,7 @@ internal class ReviewSafetyRecoveryTest : ComposeUiHarness() {
         val context = RuntimeEnvironment.getApplication()
         val local = UiBackupFiles.safetyCopy(File(context.filesDir, "respaldos-seguridad"), "local safety")
         val drive = DriveLocalSafety.save(context, "drive safety")
-        launch(); navigate("Respaldo"); click("Exportar copia de seguridad previa")
+        launch(); navigate("Respaldo"); click("Administrar copias de seguridad previas")
         compose.onNodeWithText("respaldos-seguridad/${local.name}").assertExists()
         compose.onNodeWithText("drive-pre-restore/${drive.name}").activate()
         val state = Bundle(); compose.runOnIdle { controller.saveInstanceState(state) }
@@ -34,6 +34,6 @@ internal class ReviewSafetyRecoveryTest : ComposeUiHarness() {
     }
     @Test fun driveOnlySafetyCopyIsRecoverableEvenWithoutLocalImportHistory() {
         DriveLocalSafety.save(RuntimeEnvironment.getApplication(), "drive safety")
-        launch(); navigate("Respaldo"); compose.onNodeWithText("Exportar copia de seguridad previa").assertExists()
+        launch(); navigate("Respaldo"); compose.onNodeWithText("Administrar copias de seguridad previas").assertExists()
     }
 }

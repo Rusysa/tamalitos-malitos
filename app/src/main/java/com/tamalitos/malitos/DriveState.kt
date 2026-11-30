@@ -3,8 +3,15 @@ package com.tamalitos.malitos
 import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
-import java.text.DateFormat
-import java.util.Date
+
+internal enum class DriveConnection(val label: String, val hint: String? = null) {
+    DISCONNECTED("Sin conectar"),
+    CONNECTED("Conectado"),
+    RECONNECT("Necesita autorización", "Vuelve a autorizar Google Drive para continuar con los respaldos."),
+    PENDING("Autorización pendiente", "Completa el permiso de Google o restablece la autorización para intentarlo de nuevo.")
+}
+
+internal data class DriveStatus(val connection: DriveConnection, val lastVerifiedAt: Long?, val notice: String)
 
 /** Preferences contain state only: never access/refresh tokens, auth codes or account claims. */
 internal object DriveState {
@@ -35,18 +42,16 @@ internal object DriveState {
     }
     fun connected(context: Context) = preferences(context).getBoolean("connected", false)
     fun automatic(context: Context) = preferences(context).getBoolean("automatic", false)
-    fun status(context: Context): String {
+    fun status(context: Context): DriveStatus {
         val prefs = preferences(context)
         val state = when {
-            prefs.contains("pending_action") -> "Autorización pendiente o interrumpida. Complétala o pulsa Restablecer autorización en Respaldo para volver a intentar."
-            prefs.getBoolean("reconnect", false) -> "Reconecta Google Drive desde Respaldo; se necesita tu autorización."
-            !connected(context) -> "Sin conectar a Google Drive. Configura Google Cloud y autoriza desde Respaldo."
-            else -> "Google Drive conectado. " + if (automatic(context)) "Automático cada 12 h (aproximado, con red)." else "Respaldo automático desactivado."
+            prefs.contains("pending_action") -> DriveConnection.PENDING
+            prefs.getBoolean("reconnect", false) -> DriveConnection.RECONNECT
+            connected(context) -> DriveConnection.CONNECTED
+            else -> DriveConnection.DISCONNECTED
         }
         val last = prefs.getLong("last_verified", 0)
-        val time = if (last > 0) "\nÚltimo respaldo verificado: ${DateFormat.getDateTimeInstance().format(Date(last))}." else "\nTodavía no hay un respaldo verificado en este dispositivo."
-        val notice = prefs.getString("notice", "").orEmpty()
-        return state + time + if (notice.isEmpty()) "" else "\n$notice"
+        return DriveStatus(state, last.takeIf { it > 0 }, prefs.getString("notice", "").orEmpty())
     }
     fun verified(context: Context, expectedEpoch: Long, timestamp: Long, warning: String?): Boolean = synchronized(lock) {
         if (epoch(context) != expectedEpoch) return false

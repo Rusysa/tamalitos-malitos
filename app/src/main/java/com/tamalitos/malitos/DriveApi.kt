@@ -1,11 +1,13 @@
 package com.tamalitos.malitos
 
 import org.json.JSONObject
+import java.time.Instant
 
 internal class DriveRequest(val method: String, val url: String, val headers: Map<String, String>, val body: ByteArray? = null)
 internal data class DriveResponse(val code: Int, val body: ByteArray)
 internal fun interface DriveTransport { fun execute(request: DriveRequest): DriveResponse }
 internal data class DriveBackupResult(val id: String, val warning: String? = null)
+internal data class DriveBackupEntry(val id: String, val createdAt: Instant, val sha256: String)
 internal data class DriveRestoreResult(val id: String, val createdTime: String, val businessJson: String)
 internal class DriveApi(private val transport: DriveTransport) {
     private val base = "https://www.googleapis.com/drive/v3/files"
@@ -53,19 +55,36 @@ internal class DriveApi(private val transport: DriveTransport) {
         return DriveBackupResult(id, warning)
     }
 
-    fun restoreLatest(token: String): DriveRestoreResult {
-        val latest = listOwned(token).firstOrNull() ?: error("No hay respaldos verificados de esta aplicación en la cuenta seleccionada")
-        val id = latest.getString("id")
+    fun listBackups(token: String): List<DriveBackupEntry> = listOwned(token).map(::entry)
+
+    fun downloadBackup(token: String, selected: DriveBackupEntry): DriveRestoreResult {
+        val id = selected.id
         val target = "$base/${encode(id)}"
-        val exact = json(call(token, "GET", "$target?fields=${encode(fields)}"))
-        check(owned(exact) && exact.getString("id") == id) { "El respaldo ya no está disponible o no es reconocido" }
+        val exact = checkSelected(token, target, selected)
         val bytes = call(token, "GET", "$target?alt=media")
         check(exact.getLong("size") == bytes.size.toLong()) { "Tamaño de respaldo incorrecto" }
-        check(exact.getJSONObject("appProperties").getString("sha256") == digest(bytes, "SHA-256")) { "Checksum de respaldo incorrecto" }
+        check(selected.sha256 == digest(bytes, "SHA-256")) { "Checksum de respaldo incorrecto" }
         val md5 = exact.optString("md5Checksum")
         check(md5.isEmpty() || md5.equals(digest(bytes, "MD5"), true)) { "Checksum de Drive incorrecto" }
         return DriveRestoreResult(id, exact.getString("createdTime"), DriveSnapshot.decode(bytes))
     }
+
+    fun deleteBackup(token: String, selected: DriveBackupEntry) {
+        val target = "$base/${encode(selected.id)}"
+        checkSelected(token, target, selected)
+        call(token, "DELETE", target)
+    }
+
+    private fun checkSelected(token: String, target: String, selected: DriveBackupEntry): JSONObject {
+        val exact = json(call(token, "GET", "$target?fields=${encode(fields)}"))
+        check(owned(exact) && entry(exact) == selected) { "El respaldo cambió o ya no está disponible. Abre nuevamente la lista." }
+        return exact
+    }
+
+    private fun entry(file: JSONObject) = DriveBackupEntry(
+        file.getString("id"), Instant.parse(file.getString("createdTime")),
+        file.getJSONObject("appProperties").getString("sha256")
+    )
 
     private fun listOwned(token: String): List<JSONObject> {
         val all = linkedMapOf<String, JSONObject>()
@@ -81,7 +100,9 @@ internal class DriveApi(private val transport: DriveTransport) {
                 if (owned(file)) all[file.getString("id")] = file
             }
             page = response.optString("nextPageToken")
-            if (page.isEmpty()) return all.values.sortedByDescending { java.time.Instant.parse(it.getString("createdTime")) }
+            if (page.isEmpty()) return all.values.sortedWith(
+                compareByDescending<JSONObject> { Instant.parse(it.getString("createdTime")) }.thenBy { it.getString("id") }
+            )
             check(seen.add(page)) { "Paginación repetida de Drive" }
         }
         error("Demasiados archivos en Drive; no se realizó limpieza ni restauración")

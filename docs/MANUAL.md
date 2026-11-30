@@ -21,7 +21,7 @@ La interfaz usa **Jetpack Compose y Material 3**, con tarjetas con iconos, etiqu
 
 El icono de paleta en la esquina superior derecha abre **Apariencia**. Elige **Modo claro**, **Modo oscuro** o **Seguir el sistema** (predeterminado). El cambio es inmediato y se conserva al cerrar y volver a abrir la app. La preferencia es local al dispositivo y no forma parte del respaldo del negocio. La barra inferior del sistema acompaña al tema; la barra de notificaciones continúa sin color personalizado.
 
-En Inicio, **El negocio en gráficos** compara ventas, cobros y gastos de todo el historial y muestra la cantidad de pedidos por estado con un gráfico circular. Los cancelados aparecen en el conteo de estados, pero no suman a ventas ni deuda.
+En Inicio, **Gráficos** compara ventas, cobros y gastos de todo el historial y muestra la cantidad de pedidos por estado con un gráfico circular. Los cancelados aparecen en el conteo de estados, pero no suman a ventas ni deuda.
 
 En Informes, los gráficos respetan el periodo aplicado. Los estados se agrupan por fecha de entrega; cobros y gastos mantienen sus fechas reales. **Distribución de gastos** muestra las cinco categorías de mayor importe y agrupa las restantes en **Otras categorías**. La lista completa por categoría permanece debajo. Las barras comparten escala dentro de cada gráfico y sus importes exactos se muestran en texto. Si no hay datos, aparece un estado vacío sin cifras inventadas.
 
@@ -128,25 +128,34 @@ El archivo incluye datos personales y financieros, **sin cifrado propio**. Guár
 2. Confirma que deseas **reemplazar todos los datos**. Importar no mezcla cuentas ni sincroniza dos teléfonos.
 3. Antes de aplicar el archivo, la aplicación guarda el estado actual en una copia privada `respaldos-seguridad/seguridad-….json`, con escritura sincronizada y publicación del archivo completa. La instantánea, escritura de seguridad y sustitución comparten un bloqueo con todos los cambios y con la restauración de Drive; un cambio en espera de una generación anterior se rechaza, no se pierde silenciosamente.
 4. Si la copia previa no puede guardarse, no se importa. Si el archivo entrante no pasa la validación del almacén, la sustitución no se aplica y los registros actuales quedan intactos.
-5. Al terminar vuelve a Inicio y cierra formularios/confirmaciones anteriores. **Exportar copia de seguridad previa** permite elegir cualquier copia de `respaldos-seguridad` (local) o `drive-pre-restore` (Drive), exportar el archivo elegido fuera de la app y luego importarlo para recuperar ese estado.
+5. Al terminar vuelve a Inicio y cierra formularios/confirmaciones anteriores. En **Administrar copias de seguridad previas**, toca una copia para exportarla. Luego puedes importarla para recuperar ese estado.
 
 La interfaz rechaza archivos mayores de **16 MB** o UTF-8 inválido. El almacén impone además sus propias validaciones de formato, versión, relaciones e importes. Si la instantánea actual supera 16 MB, se rechaza la importación para no crear una copia de seguridad que esta interfaz no pudiera volver a leer.
 
 Las copias privadas se borran al desinstalar la aplicación o borrar sus datos. **Exporta primero**. No se borran automáticamente las copias locales de seguridad: vigila el espacio del dispositivo. Durante una operación local se bloquean nuevas acciones para evitar cambios simultáneos.
 
+Para borrar una copia privada, abre **Administrar copias de seguridad previas → Eliminar**, revisa el nombre y escribe `ELIMINAR` en mayúsculas antes de confirmar. El borrado es permanente y no toca tus datos actuales ni Drive. Si el JSON ya fue exportado a Descargas u otra carpeta, adminístralo desde la app Archivos o el proveedor donde lo guardaste.
+
 ## Google Drive
 
 La autorización y las transferencias se delegan al controlador real de Drive, fuera del hilo principal. La Activity reenvía los resultados de autorización al controlador.
 
+En **Respaldo → Google Drive** puedes ver el estado de conexión y la fecha de la última copia verificada dentro de la tarjeta. Entrar a la pantalla no abre un aviso de conexión.
+
 1. Configura Google Cloud siguiendo [GOOGLE_DRIVE.md](GOOGLE_DRIVE.md): cliente OAuth Android, paquete y SHA-1 reales. No se incluye un identificador falso ni se simula una conexión.
 2. Pulsa **Autorizar Google Drive y respaldar**. El estado de conexión debe aparecer solo después de completar y verificar un respaldo real.
 3. Una vez conectado, activa **Respaldo automático cada 12 horas**. Android puede retrasar la ejecución; requiere red y autorización vigente. Si la autorización necesita interacción, vuelve a conectar manualmente.
-4. **Restaurar último respaldo de Drive** autoriza si corresponde. El controlador confirma antes de reemplazar y crea su copia de seguridad local.
+4. Abre **Ver respaldos de Google Drive** y elige una copia por fecha, incluida una anterior si está disponible. La app descarga y verifica solo la copia elegida. Elige **Volver** para salir sin cambiar datos o **Restaurar y reemplazar** para aplicar la copia. Se guardará primero una copia local de seguridad.
 5. **Desconectar Google Drive** detiene las tareas automáticas y elimina la conexión local; no elimina registros ni archivos remotos. Sin conexión verificada aparece **Restablecer autorización de Google Drive**, también disponible si la primera autorización quedó interrumpida. Limpia la acción pendiente e invalida sus resultados antes de volver a autorizar.
+6. Para borrar una copia remota, abre **Ver respaldos de Google Drive**, toca **Eliminar** junto a la fecha correcta, escribe `ELIMINAR` en mayúsculas y confirma. El borrado no se puede deshacer. Si es la única copia que aparece, la app avisa antes de continuar.
 
 Sin configurar Google Cloud, sin internet, ante una autorización rechazada o una transferencia fallida, se muestra el estado/error real. **No se afirma que hubo una copia remota.** Drive se usa para respaldo/restauración, no para edición simultánea entre dispositivos.
 
 ## Rotación y límites
+
+Si la interfaz te queda grande, abre el icono de paleta y elige **Espacio en pantalla**. **Compacta** reduce márgenes y espacios sin achicar el texto. **Muy compacta** también reduce el tamaño del texto, las tarjetas y los controles del contenido para que quepan más registros; las barras de navegación y los avisos de confirmación mantienen su tamaño normal. **Cómoda** deja más espacio y **Automática** usa el espaciado compacto en ventanas angostas o bajas. La elección se guarda en ese dispositivo y no modifica el ajuste de letra de Android.
+
+En **Muy compacta**, los clientes y pedidos usan fichas cortas. Toca cualquier parte de una ficha para abrir su detalle.
 
 La sección, selección, búsquedas, filtros, periodos y borradores pertenecen a un **ViewModel retenido**. Al girar el dispositivo se conserva incluso un guardado en curso: termina en segundo plano, cierra el editor y selecciona el registro guardado en la nueva pantalla. Los datos SQLite se cargan fuera de la composición mediante un repositorio con contexto de aplicación y se observan con `collectAsStateWithLifecycle`.
 

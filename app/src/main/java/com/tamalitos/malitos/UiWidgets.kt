@@ -17,6 +17,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -24,17 +25,40 @@ import androidx.compose.ui.graphics.vector.ImageVector
 internal fun Bundle.string(key: String, fallback: String = "") = getString(key) ?: fallback
 internal fun centsInput(cents: Long) = java.math.BigDecimal.valueOf(cents, 2).toPlainString()
 @Composable internal fun Page(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    val density = LocalLayoutDensity.current
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(density.pagePadding),
+        verticalArrangement = Arrangement.spacedBy(density.sectionGap), content = content)
 }
 @Composable internal fun Heading(title: String, subtitle: String = "") {
     Text(title, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
     if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium)
 }
 @Composable internal fun InfoCard(content: @Composable ColumnScope.() -> Unit) {
+    val density = LocalLayoutDensity.current
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Column(Modifier.padding(density.cardPadding), verticalArrangement = Arrangement.spacedBy(density.sectionGap), content = content)
+    }
+}
+@Composable internal fun CompactRecord(title: String, details: String, open: () -> Unit) {
+    val guard = LocalActionGuard.current
+    Card(
+        onClick = { guard(open) },
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                if (details.isNotBlank()) Text(details, style = MaterialTheme.typography.bodySmall)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        }
     }
 }
 @Composable internal fun Action(label: String, primary: Boolean = false, enabled: Boolean = true, action: () -> Unit) {
@@ -44,9 +68,10 @@ internal fun centsInput(cents: Long) = java.math.BigDecimal.valueOf(cents, 2).to
 }
 @Composable internal fun Metric(label: String, cents: Long, modifier: Modifier = Modifier,
     icon: ImageVector = Icons.Default.Payments, accent: Color = MaterialTheme.colorScheme.primary) {
+    val density = LocalLayoutDensity.current
     Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(if (density.compact) 10.dp else 18.dp), verticalArrangement = Arrangement.spacedBy(if (density.compact) 6.dp else 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(icon, null, Modifier.size(20.dp), tint = accent)
                 Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -95,17 +120,18 @@ internal fun centsInput(cents: Long) = java.math.BigDecimal.valueOf(cents, 2).to
 @Composable internal fun Editor(a: MainActivity, state: BusinessUiState) {
     val kind = a.draftKind ?: return
     val editorGeneration = a.draftGeneration
+    val density = LocalLayoutDensity.current
     Dialog(onDismissRequest = a::closeEditor, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().imePadding(), contentAlignment = Alignment.Center) {
             val short = maxHeight < 300.dp
             Surface(Modifier.padding(if(short) 4.dp else 16.dp).widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight(if(short) 1f else .94f).testTag("editor"), shape = MaterialTheme.shapes.extraLarge) {
-                Column(Modifier.padding(if(short) 4.dp else 20.dp)) {
+                Column(Modifier.padding(if(short) 4.dp else density.cardPadding)) {
                     val title = when(kind) { "customer" -> if(a.draftId == 0L) "Agregar cliente" else "Editar cliente"; "order" -> "Nuevo pedido"; "expense" -> "Registrar gasto"; "product" -> "Producto"; "status" -> "Estado del pedido"; else -> "Registrar abono" }
                     if(short) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         EditorActions(a, state, kind, editorGeneration)
                     } else Text(title, style = MaterialTheme.typography.headlineSmall)
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(density.sectionGap)) {
                         when(kind) { "customer" -> CustomerFields(a); "order" -> OrderFields(a, state); "expense" -> ExpenseFields(a)
                             "product" -> ProductFields(a); "payment" -> PaymentFields(a, state); "status" -> Choice("Estado del pedido", listOf("Pendiente", "En preparación", "Entregado"), a.draft.string("status", "0").toIntOrNull() ?: 0) { a.updateDraft("status", it.toString()) } }
                         if(a.draftError.isNotBlank()) Text(a.draftError, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = MaterialTheme.colorScheme.error)

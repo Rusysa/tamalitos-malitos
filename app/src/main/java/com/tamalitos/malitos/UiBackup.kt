@@ -6,12 +6,25 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.dp
 import java.io.File
 import java.lang.ref.WeakReference
 import java.time.LocalDate
+import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -28,7 +41,7 @@ internal object UiBackupJobs {
     val isRunning get() = running.get()
     fun attach(activity: MainActivity) { active = WeakReference(activity) }
     fun detach(activity: MainActivity) { if (active.get() === activity) active.clear() }
-    fun submit(activity: MainActivity, restoring: Boolean = false, job: (Context) -> String) {
+    fun submit(activity: MainActivity, restoring: Boolean = false, refreshSafetyList: Boolean = false, job: (Context) -> String) {
         require(running.compareAndSet(false, true)) { "Hay una operación de respaldo en curso. Espera a que termine." }
         val context = activity.applicationContext
         activity.message("Procesando respaldo… Puedes esperar aquí.")
@@ -40,6 +53,7 @@ internal object UiBackupJobs {
             Handler(Looper.getMainLooper()).post {
                 active.get()?.takeUnless { it.isDestroyed || it.isFinishing }?.let { current ->
                     if (result.isSuccess) {
+                        if (refreshSafetyList && current.safetyChoices.isNotEmpty()) current.safetyChoices = safetyCopies(context)
                         current.message(value)
                         if (restoring) current.onBusinessRestored() else if (current.screen == "Respaldo") current.render()
                     } else {
@@ -72,30 +86,191 @@ private fun safetyCopies(context: Context): List<File> =
             Action("Importar respaldo local", enabled = !UiBackupJobs.isRunning) { a.selectImport() }
             if(safetyCopies(a).isNotEmpty()) {
                 androidx.compose.material3.Text("Copias previas locales y de Drive. Expórtalas antes de desinstalar la app.")
-                Action("Exportar copia de seguridad previa", enabled = !UiBackupJobs.isRunning) { a.selectExport(true) }
+                Action("Administrar copias de seguridad previas", enabled = !UiBackupJobs.isRunning) { a.selectExport(true) }
             }
             androidx.compose.material3.Text("Importar reemplaza todos los datos. Antes se guarda una copia privada del estado actual. Si falla la validación, no cambian los registros.")
         }
         InfoCard {
-            androidx.compose.material3.Text("Google Drive", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-            androidx.compose.material3.Text(DriveController.status(a))
-            androidx.compose.material3.Text("Requiere internet, Play services y OAuth real (paquete y SHA-1) en Google Cloud. No está configurada una cuenta real en este proyecto.")
-            val connected = DriveController.isConnected(a)
-            Action(if(connected) "Respaldar ahora en Google Drive" else "Autorizar Google Drive y respaldar", true) { a.drive.connectAndBackup() }
-            androidx.compose.material3.Text("Respaldo automático cada 12 horas")
+            val status = DriveState.status(a)
+            Text("Google Drive", style = MaterialTheme.typography.titleLarge)
+            DriveStatusSummary(status)
+            Text("Las copias se guardan en el espacio privado de la app en tu cuenta de Google. No aparecen en Mi unidad.")
+            val connected = status.connection == DriveConnection.CONNECTED
+            val canStart = a.drive.canStart && !UiBackupJobs.isRunning
+            Action(if(connected) "Respaldar ahora en Google Drive" else "Autorizar Google Drive y respaldar", primary = true, enabled = canStart) { a.drive.connectAndBackup() }
+            androidx.compose.material3.Text("Respaldo automático cada 12 horas aproximadamente")
             androidx.compose.material3.Switch(DriveController.isAutomatic(a), { enabled -> a.guarded {
                 DriveController.setAutomatic(a, enabled)
                 require(DriveController.isAutomatic(a) == enabled) { "No se pudo confirmar el cambio del respaldo automático." }
-                a.render()
+                a.backupRevision++
             } }, modifier = Modifier.semantics { contentDescription = "Respaldo automático cada 12 horas" }, enabled = connected)
-            if(!connected) androidx.compose.material3.Text("Completa un respaldo verificado para activar el respaldo automático.")
-            Action("Restaurar último respaldo de Drive") { a.drive.restoreLatest() }
+            if(!connected) Text("Completa un respaldo verificado para activar el respaldo automático.")
+            Action("Ver respaldos de Google Drive", enabled = canStart) { a.drive.browseBackups() }
             Action(if(connected) "Desconectar Google Drive" else "Restablecer autorización de Google Drive") {
                 a.confirm("¿Desconectar Google Drive?", "Se detienen respaldos automáticos y se borra la conexión local. Tus datos y copias remotas no se eliminan.", "Desconectar") { a.drive.disconnect(); a.render() }
             }
         }
     }
 }
+
+@Composable
+private fun DriveStatusSummary(status: DriveStatus) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.testTag("drive-status").semantics { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        val connected = status.connection == DriveConnection.CONNECTED
+        Surface(
+            color = if (connected) colors.primaryContainer else colors.surfaceVariant,
+            contentColor = if (connected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            shape = MaterialTheme.shapes.small
+        ) {
+            Text(status.connection.label, Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelLarge)
+        }
+        status.connection.hint?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        val lastBackup = status.lastVerifiedAt?.let { "Última copia verificada: ${driveDate(Instant.ofEpochMilli(it))}" }
+        Text(lastBackup ?: "Todavía no hay copias verificadas en este dispositivo.", style = MaterialTheme.typography.bodySmall)
+        if (status.notice.isNotBlank()) Text(status.notice, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+internal fun DriveHistoryDialog(history: DriveHistory, dismiss: () -> Unit, select: (DriveBackupEntry) -> Unit, delete: (DriveBackupEntry) -> Unit) {
+    var pendingDelete by remember(history) { mutableStateOf<DriveBackupEntry?>(null) }
+    pendingDelete?.let { copy ->
+        BackupDeletionDialog(
+            label = "Google Drive · ${driveDate(copy.createdAt)}",
+            warning = "La copia se eliminará permanentemente de Google Drive. Tus datos del teléfono no cambiarán, pero ya no podrás restaurar esta versión." +
+                if (history.copies.size == 1) "\n\nEs la única copia que aparece en esta cuenta. Guarda otra antes si quieres conservar un respaldo en Drive." else "",
+            cancel = { pendingDelete = null },
+            delete = { delete(copy) }
+        )
+        return
+    }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text("Respaldos de Google Drive") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                history.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                Text("Toca la fecha para revisar y restaurar una copia, o elige Eliminar. Las horas son de este dispositivo.")
+                LazyColumn(Modifier.heightIn(max = 240.dp)) {
+                    itemsIndexed(history.copies, key = { _, copy -> copy.id }) { index, copy ->
+                        val suffix = if (index == 0) " · Más reciente" else ""
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            TextButton(onClick = { select(copy) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                                Text("${driveDate(copy.createdAt)}$suffix")
+                            }
+                            if (history.delete != null) {
+                                DeleteBackupButton("drive-delete-${copy.id}", driveDate(copy.createdAt)) { pendingDelete = copy }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = dismiss) { Text("Volver") } }
+    )
+}
+
+@Composable
+internal fun SafetyBackupsDialog(a: MainActivity) {
+    a.backupRevision
+    var pendingDelete by remember { mutableStateOf<File?>(null) }
+    pendingDelete?.let { file ->
+        BackupDeletionDialog(
+            label = "${file.parentFile?.name}/${file.name}",
+            warning = "Esta copia privada del dispositivo se eliminará permanentemente. Tus datos actuales y tus copias en Drive no cambiarán. Si necesitas recuperar ese estado más adelante, exporta la copia antes de eliminarla.",
+            cancel = { pendingDelete = null },
+            delete = { pendingDelete = null; a.guarded { a.deleteSafetyBackup(file) } }
+        )
+        return
+    }
+    AlertDialog(
+        onDismissRequest = { a.safetyChoices = emptyList() },
+        title = { Text("Copias de seguridad previas") },
+        text = {
+            Column {
+                Text("Toca una copia para exportarla, o elige Eliminar.")
+                if (UiBackupJobs.isRunning) Text("Procesando copia…")
+                LazyColumn(Modifier.heightIn(max = 240.dp)) {
+                    items(a.safetyChoices, key = { it.path }) { file ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            TextButton(onClick = { a.guarded {
+                                a.pendingSafetyPath = file.canonicalPath
+                                a.selectExportDocument(true)
+                                a.safetyChoices = emptyList()
+                            } }, modifier = Modifier.weight(1f), enabled = !UiBackupJobs.isRunning) {
+                                Text("${file.parentFile?.name}/${file.name}")
+                            }
+                            DeleteBackupButton("safety-delete-${file.name}", file.name, !UiBackupJobs.isRunning) { pendingDelete = file }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = { a.safetyChoices = emptyList() }) { Text("Volver") } }
+    )
+}
+
+@Composable
+private fun DeleteBackupButton(tag: String, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.testTag(tag).semantics { contentDescription = "Eliminar copia $label" },
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+    ) { Text("Eliminar") }
+}
+
+private const val DELETE_CONFIRMATION = "ELIMINAR"
+
+@Composable
+private fun BackupDeletionDialog(label: String, warning: String, cancel: () -> Unit, delete: () -> Unit) {
+    var typed by remember(label) { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = cancel,
+        title = { Text("¿Eliminar esta copia?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(label, style = MaterialTheme.typography.titleSmall)
+                Text(warning)
+                Text("Escribe $DELETE_CONFIRMATION para confirmar. No se puede deshacer.")
+                OutlinedTextField(
+                    value = typed, onValueChange = { typed = it }, singleLine = true,
+                    label = { Text("Palabra de confirmación") },
+                    modifier = Modifier.fillMaxWidth().testTag("backup-delete-word")
+                )
+            }
+        },
+        confirmButton = { TextButton(
+            onClick = { if (typed == DELETE_CONFIRMATION) delete() },
+            enabled = typed == DELETE_CONFIRMATION,
+            modifier = Modifier.testTag("backup-delete-confirm"),
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+        ) { Text("Eliminar definitivamente") } },
+        dismissButton = { TextButton(onClick = cancel) { Text("Cancelar") } }
+    )
+}
+
+internal fun MainActivity.deleteSafetyBackup(selected: File) {
+    require(safetyChoices.contains(selected)) { "Vuelve a elegir una copia privada de la lista." }
+    val folder = checkNotNull(selected.parentFile).canonicalFile
+    val path = File(folder, selected.name)
+    val length = path.length()
+    val modified = path.lastModified()
+    UiBackupJobs.submit(this, refreshSafetyList = true) { context ->
+        require(path.canonicalFile == path && safetyCopies(context).any { it.name == path.name && it.parentFile?.canonicalFile == folder } &&
+            path.length() == length && path.lastModified() == modified) { "La copia previa cambió o ya no está disponible." }
+        check(path.delete()) { "No se pudo eliminar la copia local elegida." }
+        "Copia privada eliminada. Tus datos actuales no cambiaron."
+    }
+}
+
 internal fun MainActivity.selectExport(safety: Boolean) {
     if(safety) { safetyChoices = safetyCopies(this); require(safetyChoices.isNotEmpty()) { "No hay copias previas para exportar." } }
     else selectExportDocument(false)

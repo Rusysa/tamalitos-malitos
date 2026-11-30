@@ -18,7 +18,7 @@ class DriveStateTest {
     @Test fun permissionAloneDoesNotFabricateConnectedState() {
         assertFalse(DriveController.isConnected(context))
         assertFalse(DriveController.isAutomatic(context))
-        assertTrue(DriveController.status(context).contains("Sin conectar"))
+        assertEquals(DriveConnection.DISCONNECTED, DriveState.status(context).connection)
         assertFalse(context.getSharedPreferences("drive_state", 0).contains("token"))
     }
 
@@ -30,7 +30,7 @@ class DriveStateTest {
         DriveState.reconnect(context, epoch)
         assertFalse(DriveController.isConnected(context))
         assertTrue(DriveController.isAutomatic(context))
-        assertTrue(DriveController.status(context).contains("Reconecta"))
+        assertEquals(DriveConnection.RECONNECT, DriveState.status(context).connection)
         DriveState.disconnect(context)
         assertFalse(DriveController.isConnected(context))
         assertFalse(DriveController.isAutomatic(context))

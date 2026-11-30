@@ -29,7 +29,9 @@ internal class ComposeAdaptiveTest : ComposeUiHarness() {
         compose.onNodeWithText("Ver cliente: Cliente tableta").assertExists(); compose.onNodeWithText("Editar cliente").assertExists()
         navigate("Pedidos", order)
         compose.onNodeWithTag("list-pane").assertIsDisplayed(); compose.onNodeWithTag("detail-pane").assertIsDisplayed()
-        compose.onNodeWithText("Ver pedido #$order").assertExists(); compose.onNodeWithText("Saldo pendiente").assertExists()
+        compose.onNodeWithTag("order-list").performScrollToNode(hasText("Ver pedido #$order"))
+        compose.onNodeWithText("Ver pedido #$order").assertIsDisplayed()
+        compose.onNodeWithText("Saldo pendiente").assertExists()
         assertEquals(order, activity.selectedId)
     }
     @Test @Config(qualifiers = "w700dp-h360dp-land")
